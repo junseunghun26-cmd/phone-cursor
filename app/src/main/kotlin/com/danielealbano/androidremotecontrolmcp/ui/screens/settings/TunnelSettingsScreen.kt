@@ -158,7 +158,7 @@ fun TunnelSettingsScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Column(modifier = Modifier.selectableGroup()) {
-                TunnelProviderType.entries.forEach { provider ->
+                TunnelProviderType.AVAILABLE.forEach { provider ->
                     Row(
                         modifier =
                             Modifier

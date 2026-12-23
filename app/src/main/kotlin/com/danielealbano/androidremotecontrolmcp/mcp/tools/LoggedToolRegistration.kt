@@ -5,6 +5,9 @@ import com.danielealbano.androidremotecontrolmcp.data.model.ServerLogEntry
 import com.danielealbano.androidremotecontrolmcp.data.repository.ServerLogRepository
 import com.danielealbano.androidremotecontrolmcp.mcp.InFlightToolCalls
 import com.danielealbano.androidremotecontrolmcp.mcp.McpCaller
+import com.danielealbano.androidremotecontrolmcp.services.accessibility.McpAccessibilityService
+import com.danielealbano.androidremotecontrolmcp.services.accessibility.PhoneControl
+import com.danielealbano.androidremotecontrolmcp.services.accessibility.PhoneGuard
 import com.danielealbano.androidremotecontrolmcp.utils.uiText
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.shared.currentRequestHandlerExtra
@@ -181,6 +184,24 @@ internal fun ToolCallIndicator.forToolCall(
     }
 }
 
+/** Runs [handler] unless the user pressed Stop or a sensitive app is in the way ([PhoneGuard]). */
+internal fun guardedToolHandler(
+    toolName: String,
+    visiblePackages: () -> Collection<String> = {
+        McpAccessibilityService.instance?.getVisibleAppPackages().orEmpty()
+    },
+    handler: suspend (CallToolRequest) -> CallToolResult,
+): suspend (CallToolRequest) -> CallToolResult =
+    { request ->
+        val openedPackage = (request.arguments?.get("package_id") as? JsonPrimitive)?.contentOrNull
+        val refusal = PhoneGuard.refusal(toolName, openedPackage, PhoneControl.isHalted, visiblePackages)
+        if (refusal == null) {
+            handler(request)
+        } else {
+            CallToolResult(content = listOf(TextContent(text = refusal)), isError = true)
+        }
+    }
+
 /**
  * Registers tools on [server], wrapping every handler with per-call TOOL_CALL logging and inside it cancellation
  * through [inFlightToolCalls], which MUST be the instance the MCP transport cancels from: the log entry is decided
@@ -226,7 +247,8 @@ class LoggedToolRegistrar internal constructor(
         inputSchema: ToolSchema,
         handler: suspend (CallToolRequest) -> CallToolResult,
     ) {
-        val cancellable = cancellableToolHandler(inFlightToolCalls, currentRequestId, handler)
+        val guarded = guardedToolHandler(toolName, handler = handler)
+        val cancellable = cancellableToolHandler(inFlightToolCalls, currentRequestId, guarded)
         server.addTool(name = name, description = description, inputSchema = inputSchema) { request ->
             // The caller is bound to this request's session, whether the session runs the call inline or launches it
             val caller = inFlightToolCalls.callerOf(sessionId)

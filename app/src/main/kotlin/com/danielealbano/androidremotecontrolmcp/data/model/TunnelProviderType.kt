@@ -19,6 +19,9 @@ enum class TunnelProviderType(
     ;
 
     companion object {
+        /** The providers this build can use: ARC_TUNNEL refuses builds other than its own, and ngrok is left out. */
+        val AVAILABLE: List<TunnelProviderType> = listOf(CLOUDFLARE)
+
         /** Resolves an ADB value; null when unknown. */
         fun fromAdbValue(value: String): TunnelProviderType? = entries.firstOrNull { it.adbValue == value }
     }

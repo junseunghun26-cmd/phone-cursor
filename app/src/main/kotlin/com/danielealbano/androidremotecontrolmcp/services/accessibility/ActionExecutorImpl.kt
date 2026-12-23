@@ -157,6 +157,11 @@ class ActionExecutorImpl
                         IllegalStateException("Node '$nodeId' is not editable"),
                     )
                 }
+                if (realNode.isPassword) {
+                    return@performNodeAction Result.failure(
+                        IllegalStateException("Password fields are off limits; ask the user to type it"),
+                    )
+                }
                 val arguments =
                     Bundle().apply {
                         putCharSequence(
@@ -226,6 +231,7 @@ class ActionExecutorImpl
             y: Float,
         ): Result<Unit> {
             validateCoordinates(x, y)?.let { return it }
+            PhoneControl.pointTo(x, y)
             val path = Path().apply { moveTo(x, y) }
             val stroke =
                 GestureDescription.StrokeDescription(
@@ -248,6 +254,7 @@ class ActionExecutorImpl
             duration: Long,
         ): Result<Unit> {
             validateCoordinates(x, y)?.let { return it }
+            PhoneControl.pointTo(x, y)
             val path = Path().apply { moveTo(x, y) }
             val stroke =
                 GestureDescription.StrokeDescription(
@@ -299,6 +306,7 @@ class ActionExecutorImpl
         ): Result<Unit> {
             validateCoordinates(x1, y1)?.let { return it }
             validateCoordinates(x2, y2)?.let { return it }
+            PhoneControl.pointTo(x1, y1)
             val path =
                 Path().apply {
                     moveTo(x1, y1)
@@ -310,6 +318,7 @@ class ActionExecutorImpl
                     0L,
                     duration,
                 )
+            PhoneControl.follow(x2, y2, duration)
             return dispatchSingleStrokeGesture(
                 stroke,
                 "swipe($x1,$y1 -> $x2,$y2, ${duration}ms)",
@@ -441,6 +450,8 @@ class ActionExecutorImpl
         ): Result<Unit> {
             val service = dragService(fromX, fromY, toX, toY).getOrElse { return Result.failure(it) }
             val description = "dragAndHold($fromX,$fromY -> $toX,$toY)"
+            PhoneControl.pointTo(fromX, fromY)
+            PhoneControl.follow(toX, toY, ActionExecutor.DRAG_MOVE_MS)
             return withContext(NonCancellable) {
                 val move =
                     GestureDescription.StrokeDescription(
@@ -679,6 +690,7 @@ class ActionExecutorImpl
                     lineTo(finger2EndX, clampedCenterY)
                 }
 
+            PhoneControl.pointTo(centerX, clampedCenterY)
             val stroke1 = GestureDescription.StrokeDescription(finger1Path, 0L, duration)
             val stroke2 = GestureDescription.StrokeDescription(finger2Path, 0L, duration)
 
@@ -745,6 +757,10 @@ class ActionExecutorImpl
                 builder.addStroke(stroke)
             }
 
+            val first = paths.first()
+            PhoneControl.pointTo(first.first().x, first.first().y)
+            val firstDuration = (first.last().time - first.first().time).coerceAtLeast(1L)
+            PhoneControl.follow(first.last().x, first.last().y, firstDuration)
             return dispatchGesture(
                 service,
                 builder.build(),
@@ -804,6 +820,10 @@ class ActionExecutorImpl
                     ?: return Result.failure(
                         IllegalStateException("Accessibility service is not available"),
                     )
+
+            PhoneControl.pointToNode(nodeId, windows)
+            // Checked after the cursor moved, so a Stop pressed meanwhile still counts
+            PhoneControl.refusal()?.let { return it }
 
             // Fast path: check cache for a direct hit
             val cached = nodeCache.get(nodeId)
@@ -972,6 +992,8 @@ class ActionExecutorImpl
                         IllegalStateException("Accessibility service is not available"),
                     )
 
+            PhoneControl.refusal()?.let { return it }
+
             val success = service.performGlobalAction(action)
             return if (success) {
                 Log.d(TAG, "Global action '$actionName' succeeded")
@@ -1006,7 +1028,7 @@ class ActionExecutorImpl
             gesture: GestureDescription,
             description: String,
         ): Result<Unit> =
-            withTimeoutOrNull(GESTURE_TIMEOUT_MS) {
+            PhoneControl.refusal() ?: withTimeoutOrNull(GESTURE_TIMEOUT_MS) {
                 suspendCancellableCoroutine { continuation ->
                     val callback =
                         object :

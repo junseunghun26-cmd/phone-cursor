@@ -182,7 +182,8 @@ fun ServerScreen(
                 NetworkAccessSuggestionCard(
                     enabled = serverStatus is ServerStatus.Stopped,
                     onEnableFreeTunnel = {
-                        arcTunnelViewModel.enableFreeTunnel()
+                        viewModel.updateTunnelProvider(TunnelProviderType.CLOUDFLARE)
+                        viewModel.updateTunnelEnabled(true)
                         onNavigateToTunnelSettings()
                     },
                     onEnableWifi = {

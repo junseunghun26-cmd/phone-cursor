@@ -1,6 +1,6 @@
 <resources>
     <!-- App name, shown by Android in the launcher and in the share menu: not translated -->
-    <string name="app_name" translatable="false">Android Remote Control MCP</string>
+    <string name="app_name" translatable="false">폰 커서</string>
     <string name="share_target_label" translatable="false">Android Remote Control MCP</string>
 
     <!-- Android Settings, Accessibility: the description of this app's accessibility service -->
@@ -2116,4 +2116,7 @@
     <string name="tool_call_action_peek_sms">Peeking at an SMS message</string>
     <!-- Tool call banner: the agent is sending a text message -->
     <string name="tool_call_action_send_sms">Sending an SMS message</string>
+    <string name="phone_cursor_stop">■ Stop</string>
+    <string name="phone_cursor_stop_description">Stop Claude from controlling the phone</string>
+    <string name="phone_cursor_label">Claude is working</string>
 </resources>

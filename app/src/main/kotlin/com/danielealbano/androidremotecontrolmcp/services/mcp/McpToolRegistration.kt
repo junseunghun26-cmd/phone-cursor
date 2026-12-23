@@ -30,6 +30,8 @@ import com.danielealbano.androidremotecontrolmcp.mcp.tools.registerTextInputTool
 import com.danielealbano.androidremotecontrolmcp.mcp.tools.registerTouchActionTools
 import com.danielealbano.androidremotecontrolmcp.mcp.tools.registerUtilityTools
 import com.danielealbano.androidremotecontrolmcp.services.accessibility.AccessibilityToolCallIndicator
+import com.danielealbano.androidremotecontrolmcp.services.accessibility.McpAccessibilityService
+import com.danielealbano.androidremotecontrolmcp.services.accessibility.PhoneControl
 import com.danielealbano.androidremotecontrolmcp.utils.AppListPermissions
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.modelcontextprotocol.kotlin.sdk.server.Server
@@ -62,7 +64,10 @@ class McpToolRegistration
         private var toolCallIndicator: ToolCallIndicator = ToolCallIndicator.NONE
 
         /** Turns the tool-call indicator off when the server stops or fails to start: its window must not stay. */
-        fun releaseToolCallIndicator() = toolCallIndicator.setEnabled(false)
+        fun releaseToolCallIndicator() {
+            toolCallIndicator.setEnabled(false)
+            McpAccessibilityService.setPhoneCursorEnabled(false)
+        }
 
         /** Registers every MCP tool on [server]; [currentBaseUrl] is the URL the sharing tools hand out. */
         fun registerAll(
@@ -76,6 +81,8 @@ class McpToolRegistration
                 ReferenceCountedToolCallIndicator(AccessibilityToolCallIndicator(config.toolCallIndicatorWaitSeconds))
             toolCallIndicator.setEnabled(config.toolCallIndicatorEnabled)
             this.toolCallIndicator = toolCallIndicator
+            PhoneControl.resume()
+            McpAccessibilityService.setPhoneCursorEnabled(true)
             val registrar =
                 LoggedToolRegistrar(
                     server,

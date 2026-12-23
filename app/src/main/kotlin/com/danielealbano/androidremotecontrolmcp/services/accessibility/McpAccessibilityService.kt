@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.InputMethod
 import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -23,6 +24,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.TextView
 import com.danielealbano.androidremotecontrolmcp.R
+import com.danielealbano.androidremotecontrolmcp.services.mcp.McpServerService
 import com.danielealbano.androidremotecontrolmcp.services.screencapture.ScreenshotPacer
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -47,6 +49,8 @@ class McpAccessibilityService : AccessibilityService() {
     }
 
     private var serviceScope: CoroutineScope? = null
+
+    private var phoneCursorOverlay: PhoneCursorOverlay? = null
 
     private var nodeCache: AccessibilityNodeCache? = null
 
@@ -85,6 +89,8 @@ class McpAccessibilityService : AccessibilityService() {
             ),
             getString(R.string.tool_call_indicator_waiting),
         ) { toolName, packageId -> toolCallIndicatorText(toolName, resources, packageId, packageManager) }
+
+        if (phoneCursorEnabled) attachPhoneCursor()
 
         Log.i(TAG, "Accessibility service connected")
     }
@@ -150,6 +156,7 @@ class McpAccessibilityService : AccessibilityService() {
         currentActivityName = null
         inputMethodInstance = null
         toolCallIndicator.onDisconnected()
+        detachPhoneCursor()
         instance = null
 
         super.onDestroy()
@@ -256,6 +263,44 @@ class McpAccessibilityService : AccessibilityService() {
         val method = McpInputMethod(this)
         inputMethodInstance = method
         return method
+    }
+
+    private fun attachPhoneCursor() {
+        val overlay =
+            phoneCursorOverlay
+                ?: PhoneCursorOverlay(
+                    this,
+                    getSystemService(Context.WINDOW_SERVICE) as WindowManager,
+                    ::stopByUser,
+                ).also { phoneCursorOverlay = it }
+        overlay.attach()
+        PhoneControl.cursor = overlay
+    }
+
+    private fun detachPhoneCursor() {
+        PhoneControl.cursor = null
+        phoneCursorOverlay?.remove()
+        phoneCursorOverlay = null
+    }
+
+    /** The Stop button: refuses every action at once, then stops the server, which removes the button. */
+    private fun stopByUser() {
+        PhoneControl.halt()
+        Log.i(TAG, "Stopped by the user")
+        runCatching {
+            startService(Intent(this, McpServerService::class.java).setAction(McpServerService.ACTION_STOP))
+        }.onFailure { Log.e(TAG, "Could not stop the server; actions stay refused", it) }
+    }
+
+    /** The packages of the apps on the screen, split screen included. */
+    @Suppress("DEPRECATION")
+    fun getVisibleAppPackages(): Set<String> {
+        val packages =
+            getAccessibilityWindows()
+                .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                .mapNotNull { window -> window.root?.packageName?.toString() }
+                .toSet()
+        return packages.ifEmpty { setOfNotNull(currentPackageName) }
     }
 
     private fun createToolCallIndicatorView(): TextView {
@@ -436,6 +481,18 @@ class McpAccessibilityService : AccessibilityService() {
                     cancel
                 },
             )
+
+        /** Whether a server runs, so that the cursor and the Stop button belong on the screen. */
+        @Volatile
+        private var phoneCursorEnabled = false
+
+        /** Shows the cursor and the Stop button while the MCP server runs. */
+        fun setPhoneCursorEnabled(enabled: Boolean) {
+            phoneCursorEnabled = enabled
+            Handler(Looper.getMainLooper()).post {
+                instance?.run { if (phoneCursorEnabled) attachPhoneCursor() else detachPhoneCursor() }
+            }
+        }
 
         /** Turns the tool-call indicator on or off for the running MCP server ([ToolCallIndicatorController]). */
         fun setToolCallIndicatorEnabled(

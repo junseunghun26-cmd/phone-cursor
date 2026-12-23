@@ -123,7 +123,7 @@ class SettingsRepositoryImplTest {
                 assertEquals(CertificateSource.AUTO_GENERATED, config.certificateSource)
                 assertEquals(ServerConfig.DEFAULT_CERTIFICATE_HOSTNAME, config.certificateHostname)
                 assertFalse(config.tunnelEnabled)
-                assertEquals(TunnelProviderType.ARC_TUNNEL, config.tunnelProvider)
+                assertEquals(TunnelProviderType.CLOUDFLARE, config.tunnelProvider)
                 assertEquals("", config.ngrokAuthtoken)
                 assertEquals("", config.ngrokDomain)
                 assertEquals("", config.deviceSlug)
@@ -1001,7 +1001,7 @@ class SettingsRepositoryImplTest {
             testScope.runTest {
                 repository.ensureAuthModelMigrated()
 
-                assertEquals(TunnelProviderType.ARC_TUNNEL, repository.serverConfig.first().tunnelProvider)
+                assertEquals(TunnelProviderType.CLOUDFLARE, repository.serverConfig.first().tunnelProvider)
                 assertEquals(null, dataStore.data.first()[stringPreferencesKey("tunnel_provider")])
             }
 
@@ -1016,7 +1016,7 @@ class SettingsRepositoryImplTest {
                 repository.ensureAuthModelMigrated()
                 repository.ensureAuthModelMigrated()
 
-                assertEquals(TunnelProviderType.ARC_TUNNEL, repository.serverConfig.first().tunnelProvider)
+                assertEquals(TunnelProviderType.CLOUDFLARE, repository.serverConfig.first().tunnelProvider)
             }
 
         @Test
@@ -1961,12 +1961,12 @@ class SettingsRepositoryImplTest {
                         "{\"disabledTools\":[\"tap\"],\"disabledParams\":{}}"
                 }
                 val stored = repository.getServerConfig().toolPermissionsConfig
-                assertEquals(setOf("tap", "wake_screen"), stored.disabledTools)
+                assertEquals(ToolPermissionsConfig.OFF_BY_DEFAULT_TOOLS + "tap", stored.disabledTools)
 
                 repository.updateToolEnabled("wake_screen", true)
 
                 val turnedOn = repository.getServerConfig().toolPermissionsConfig
-                assertEquals(setOf("tap"), turnedOn.disabledTools)
+                assertEquals(ToolPermissionsConfig.OFF_BY_DEFAULT_TOOLS - "wake_screen" + "tap", turnedOn.disabledTools)
             }
 
         @Test

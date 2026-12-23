@@ -40,6 +40,8 @@ class TypeInputControllerImpl
             text: CharSequence,
             newCursorPosition: Int,
         ): Boolean {
+            // Passwords are typed by the user only, and nothing is typed after Stop
+            if (isPasswordInput() || PhoneControl.isHalted) return false
             val ic = getInputConnection() ?: return false
             ic.commitText(text, newCursorPosition, null)
             return true
